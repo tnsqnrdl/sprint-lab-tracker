@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#090D16">
+  <title>SPRINT LAB PRO | 스프린트 트레이커</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'Noto Sans KR', 'sans-serif'] },
+          colors: { track: { bg: '#090D16', card: '#111827', border: '#1F2937', accent: '#CCFF00', danger: '#FF2A54', cyan: '#00E5FF' } }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background: #090D16; color: #F9FAFB; -webkit-tap-highlight-color: transparent; user-select: none; overflow-x: hidden; }
+    input, select { user-select: auto; }
+    @keyframes pulse-border { 0%, 100% { box-shadow: 0 0 0 0 rgba(204,255,0,.3); } 50% { box-shadow: 0 0 25px 6px rgba(204,255,0,.15); } }
+    .ready-glow { animation: pulse-border 2s infinite; }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #090D16; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+  <header class="sticky top-0 z-30 bg-track-bg/90 backdrop-blur-md border-b border-track-border px-4 py-3.5">
+    <div class="max-w-lg mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-track-accent flex items-center justify-center text-track-bg font-black text-lg">⚡</div>
+        <div><h1 class="text-base sm:text-lg font-extrabold tracking-tight">SPRINT LAB <span class="text-track-accent text-xs align-top">PRO</span></h1><p class="text-[11px] text-gray-400">스타트 반응속도 &amp; 100m 훈련 트래커</p></div>
+      </div>
+      <div id="sound-badge" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-800/80 border border-gray-700 text-[11px] text-gray-300"><span class="w-2 h-2 rounded-full bg-track-accent animate-pulse"></span>사운드 준비됨</div>
+    </div>
+  </header>
+
+  <nav class="max-w-lg w-full mx-auto px-4 pt-3" aria-label="주요 메뉴">
+    <div class="grid grid-cols-2 gap-2 p-1.5 bg-track-card rounded-2xl border border-track-border">
+      <button id="tab-btn-reaction" type="button" class="py-2.5 px-3 rounded-xl text-sm font-bold transition-all bg-track-accent text-track-bg shadow-md" aria-selected="true">⏱️ 스타트 반응속도 측정</button>
+      <button id="tab-btn-tracker" type="button" class="py-2.5 px-3 rounded-xl text-sm font-bold transition-all text-gray-400 hover:text-white" aria-selected="false">📊 훈련 &amp; 기록 트래커</button>
+    </div>
+  </nav>
+
+  <main class="flex-1 max-w-lg w-full mx-auto px-4 py-4">
+    <section id="section-reaction" class="space-y-4">
+      <div class="grid grid-cols-2 gap-3">
+        <div class="bg-track-card border border-track-border rounded-2xl p-3.5"><span class="text-xs text-gray-400 font-medium">최근 5회 평균 반응속도</span><div class="mt-1 flex items-baseline gap-1"><span id="avg-reaction-display" class="text-2xl font-black">--</span><span class="text-xs font-bold text-track-accent">ms</span></div></div>
+        <div class="bg-track-card border border-track-border rounded-2xl p-3.5"><span class="text-xs text-gray-400 font-medium">오늘 최고 반응속도 (PB)</span><div class="mt-1 flex items-baseline gap-1"><span id="best-reaction-display" class="text-2xl font-black text-track-cyan">--</span><span class="text-xs font-bold text-track-cyan">ms</span></div></div>
+      </div>
+
+      <div id="touch-pad" role="button" tabindex="0" aria-label="터치하여 스타트 반응속도 측정 시작" class="w-full h-72 sm:h-80 rounded-3xl border-2 border-track-border bg-track-card flex flex-col items-center justify-center text-center p-6 cursor-pointer transition-all duration-150 active:scale-[0.99] ready-glow">
+        <div class="flex items-center gap-3 mb-5" aria-hidden="true"><span id="light-1" class="w-4 h-4 rounded-full bg-gray-700"></span><span id="light-2" class="w-4 h-4 rounded-full bg-gray-700"></span><span id="light-3" class="w-4 h-4 rounded-full bg-gray-700"></span></div>
+        <div id="pad-status-title" class="text-3xl sm:text-4xl font-black tracking-tight mb-2">터치하여 스타트 준비</div>
+        <p id="pad-status-desc" class="text-sm text-gray-400 max-w-xs leading-relaxed">화면을 누르면 <span class="text-white font-semibold">'제자리에 → 차렷'</span> 신호 후 무작위 타이밍에 총성이 울립니다.</p>
+        <div id="pad-tier-badge" class="hidden mt-4 px-4 py-1.5 rounded-full text-xs font-extrabold tracking-wide"></div>
+      </div>
+
+      <div class="bg-gray-900/80 border border-gray-800 rounded-2xl p-3.5 flex items-start gap-3"><span class="text-lg">🎧</span><p class="text-xs text-gray-400 leading-relaxed"><strong class="text-gray-200">실전 모드 작동 원리:</strong> 예측 출발 방지를 위해 '차렷(Set)' 신호 이후 <span class="text-track-accent font-semibold">1.2초 ~ 2.5초</span> 사이 무작위 지연 후 총성이 울립니다. 총성 전 터치 시 <span class="text-track-danger font-semibold">부정출발</span> 처리됩니다.</p></div>
+
+      <div class="bg-track-card border border-track-border rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3"><h2 class="text-sm font-bold">⏱️ 최근 반응속도 로그</h2><button id="clear-reactions" type="button" class="text-xs text-gray-500 hover:text-gray-300">기록 초기화</button></div>
+        <ul id="reaction-history-list" class="space-y-2"><li class="text-xs text-gray-500 text-center py-4">아직 측정된 스타트 기록이 없습니다.</li></ul>
+      </div>
+    </section>
+
+    <section id="section-tracker" class="hidden space-y-4">
+      <div class="grid grid-cols-2 gap-3">
+        <div class="bg-gradient-to-br from-gray-900 to-gray-800 border border-track-border rounded-2xl p-3.5"><span class="text-[11px] text-gray-400 font-semibold">100m 최고 기록 (PB)</span><div class="mt-1 flex items-baseline gap-1"><span id="pb-100m-display" class="text-2xl font-black text-track-accent">--</span><span class="text-xs font-bold text-gray-300">초</span></div></div>
+        <div class="bg-gradient-to-br from-gray-900 to-gray-800 border border-track-border rounded-2xl p-3.5"><span class="text-[11px] text-gray-400 font-semibold">풀 스쿼트 최고 중량</span><div class="mt-1 flex items-baseline gap-1"><span id="pb-squat-display" class="text-2xl font-black text-track-cyan">--</span><span class="text-xs font-bold text-gray-300">kg</span></div></div>
+      </div>
+      <div class="bg-track-card border border-track-border rounded-2xl p-4">
+        <h2 class="text-sm font-bold">100m 기록 &amp; 스쿼트 중량 추이</h2><p class="text-[11px] text-gray-400">하체 근력 증가와 스프린트 기록 변화</p>
+        <div class="relative w-full h-56 mt-3"><canvas id="performanceChart" aria-label="100m 기록 및 스쿼트 중량 추이 차트"></canvas></div>
+      </div>
+      <div class="bg-track-card border border-track-border rounded-2xl p-4">
+        <h2 class="text-sm font-bold mb-3">📝 훈련 데이터 추가</h2>
+        <form id="training-form" class="space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block text-xs text-gray-400">훈련 날짜<input type="date" id="input-date" required class="mt-1 w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-track-accent"></label>
+            <label class="block text-xs text-gray-400">컨디션 점수
+              <select id="input-condition" class="mt-1 w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-track-accent"><option value="5">⭐⭐⭐⭐⭐ (5 - 최상)</option><option value="4" selected>⭐⭐⭐⭐ (4 - 좋음)</option><option value="3">⭐⭐⭐ (3 - 보통)</option><option value="2">⭐⭐ (2 - 피로함)</option><option value="1">⭐ (1 - 휴식 필요)</option></select>
+            </label>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block text-xs text-gray-400">100m 기록 (초)<input type="number" step="0.01" min="9" max="25" id="input-100m" placeholder="예: 11.73" required class="mt-1 w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-track-accent"></label>
+            <label class="block text-xs text-gray-400">풀 스쿼트 중량 (kg)<input type="number" step="1" min="20" max="300" id="input-squat" placeholder="예: 100" required class="mt-1 w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-track-accent"></label>
+          </div>
+          <label class="block text-xs text-gray-400">훈련 메모 (구간 피드백 / 자세 체크)<input type="text" id="input-memo" maxlength="240" placeholder="예: 0~30m 가속 구간 지면 반발력 집중" class="mt-1 w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-track-accent"></label>
+          <button type="submit" class="w-full py-3 rounded-xl bg-track-accent text-track-bg font-extrabold text-sm hover:brightness-110 active:scale-[0.99] transition">+ 훈련 기록 저장하기</button>
+        </form>
+      </div>
+      <div class="bg-track-card border border-track-border rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3"><h2 class="text-sm font-bold">📋 누적 훈련 로그</h2><button id="restore-samples" type="button" class="text-xs text-gray-500 hover:text-gray-300">기본 데이터 복원</button></div>
+        <div id="training-log-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-box" role="status" aria-live="polite" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300"><div id="toast-text" class="bg-gray-800 border border-gray-600 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl"></div></div>
+
+  <script>
+    'use strict';
+    const KEYS = { reactions: 'sprint-lab-reactions-v1', training: 'sprint-lab-training-v1' };
+    const DEFAULT_TRAINING_RECORDS = [
+      { id: 1, date: '2026-10-12', time100m: 12.18, squatKg: 85, condition: 3, memo: '초반 30m 상체 들림 주의, 기초 근력 강화 시작' },
+      { id: 2, date: '2026-10-26', time100m: 12.04, squatKg: 90, condition: 4, memo: '스타트 반응속도 개선, 스쿼트 90kg 5회 성공' },
+      { id: 3, date: '2026-11-09', time100m: 11.89, squatKg: 95, condition: 4, memo: '후반 60m 이후 피치 유지 훈련, 지면 반발력 향상' },
+      { id: 4, date: '2026-11-24', time100m: 11.73, squatKg: 100, condition: 5, memo: '개인 최고 기록(PB) 달성! 풀 스쿼트 100kg 돌파' }
+    ];
+    let audioCtx = null;
+    let testState = 'IDLE';
+    let timers = [];
+    let bangTimestamp = 0;
+    let reactionHistory = [];
+    let trainingRecords = [];
+    let chartInstance = null;
+    let toastTimer;
+
+    const $ = id => document.getElementById(id);
+    function localDateString(date = new Date()) {
+      const offset = date.getTimezoneOffset() * 60000;
+      return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+    }
+    function showToast(message) {
+      $('toast-text').textContent = message;
+      $('toast-box').classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $('toast-box').classList.add('opacity-0'), 2200);
+    }
+    function readStorage(key, fallback) {
+      try {
+        const value = localStorage.getItem(key);
+        return value === null ? fallback : JSON.parse(value);
+      } catch (error) {
+        console.error(`저장 데이터 읽기 오류 (${key}):`, error);
+        showToast('저장된 데이터를 읽지 못했습니다.');
+        return fallback;
+      }
+    }
+    function writeStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (error) {
+        console.error(`저장 데이터 쓰기 오류 (${key}):`, error);
+        showToast('저장 공간이 부족하거나 브라우저 저장이 차단되었습니다.');
+        return false;
+      }
+    }
+    function loadStoredData() {
+      const savedReactions = readStorage(KEYS.reactions, []);
+      reactionHistory = Array.isArray(savedReactions) ? savedReactions.filter(item => Number.isFinite(item.ms) && typeof item.date === 'string') : [];
+      const savedTraining = readStorage(KEYS.training, DEFAULT_TRAINING_RECORDS);
+      trainingRecords = Array.isArray(savedTraining) ? savedTraining.filter(item => Number.isFinite(item.time100m) && Number.isFinite(item.squatKg) && typeof item.date === 'string') : [...DEFAULT_TRAINING_RECORDS];
+    }
+    function initAudioContext() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) {
+        $('sound-badge').innerHTML = '<span class="w-2 h-2 rounded-full bg-gray-500"></span>사운드 미지원';
+        return null;
+      }
+      if (!audioCtx) audioCtx = new AudioContextClass();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(error => console.error('Audio resume error:', error));
+      return audioCtx;
+    }
+    function speakKoreanCommand(text) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'ko-KR';
+      utterance.rate = 1.15;
+      utterance.pitch = 1.05;
+      window.speechSynthesis.speak(utterance);
+    }
+    function playBeep(freq, duration, volume = 0.3) {
+      const ctx = initAudioContext();
+      if (!ctx) return;
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(volume, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + duration);
+      } catch (error) { console.error('Audio beep error:', error); }
+    }
+    function playStarterGunshot() {
+      const ctx = initAudioContext();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const size = Math.floor(ctx.sampleRate * 0.45);
+        const buffer = ctx.createBuffer(1, size, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < size; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.08));
+        const noise = ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass'; filter.frequency.setValueAtTime(1400, now); filter.Q.setValueAtTime(0.7, now);
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.setValueAtTime(1, now); noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+        noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(ctx.destination); noise.start(now);
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(180, now); osc.frequency.exponentialRampToValueAtTime(35, now + 0.15);
+        gain.gain.setValueAtTime(0.9, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(now); osc.stop(now + 0.16);
+      } catch (error) { console.error('Gunshot audio error:', error); }
+    }
+    function playFalseStartBuzzer() {
+      const ctx = initAudioContext();
+      if (!ctx) return;
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, ctx.currentTime); osc.frequency.setValueAtTime(120, ctx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.5, ctx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+        osc.connect(gain); gain.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.45);
+      } catch (error) { console.error('Buzzer audio error:', error); }
+    }
+    function clearAllTimers() { timers.forEach(clearTimeout); timers = []; }
+    function handlePadInteraction(event) {
+      event.preventDefault();
+      initAudioContext();
+      if (testState === 'IDLE' || testState === 'RESULT' || testState === 'FALSE_START') startSequence();
+      else if (testState === 'ON_YOUR_MARKS' || testState === 'SET') triggerFalseStart();
+      else if (testState === 'GO') completeReactionTest(Math.max(0, Math.round(performance.now() - bangTimestamp)));
+    }
+    function setLights(active, color) {
+      for (let i = 1; i <= 3; i++) $(`light-${i}`).className = `w-4 h-4 rounded-full ${i <= active ? `bg-${color}-500 shadow-md shadow-${color}-500/50` : 'bg-gray-700'}`;
+    }
+    function startSequence() {
+      clearAllTimers();
+      testState = 'ON_YOUR_MARKS';
+      const pad = $('touch-pad'), title = $('pad-status-title'), desc = $('pad-status-desc'), badge = $('pad-tier-badge');
+      pad.className = 'w-full h-72 sm:h-80 rounded-3xl border-2 border-amber-500/70 bg-amber-950/30 flex flex-col items-center justify-center text-center p-6 cursor-pointer transition-all duration-150';
+      title.textContent = '제자리에...'; title.className = 'text-3xl sm:text-4xl font-black tracking-tight text-amber-400 mb-2';
+      desc.textContent = '스타팅 블록 자세를 취하고 신호를 기다리세요.'; badge.classList.add('hidden');
+      $('light-1').className = 'w-4 h-4 rounded-full bg-amber-400 shadow-md shadow-amber-400/50';
+      $('light-2').className = 'w-4 h-4 rounded-full bg-gray-700'; $('light-3').className = 'w-4 h-4 rounded-full bg-gray-700';
+      playBeep(520, 0.18, 0.25); speakKoreanCommand('제자리에');
+      timers.push(setTimeout(() => {
+        if (testState !== 'ON_YOUR_MARKS') return;
+        testState = 'SET';
+        pad.className = 'w-full h-72 sm:h-80 rounded-3xl border-2 border-orange-500 bg-orange-950/40 flex flex-col items-center justify-center text-center p-6 cursor-pointer transition-all duration-150';
+        title.textContent = '차렷! (SET)'; title.className = 'text-3xl sm:text-4xl font-black tracking-tight text-orange-400 mb-2';
+        desc.textContent = '총성이 울릴 때까지 절대 움직이지 마세요!';
+        $('light-2').className = 'w-4 h-4 rounded-full bg-orange-500 shadow-md shadow-orange-500/50';
+        playBeep(780, 0.18, 0.3); speakKoreanCommand('차렷');
+        const delay = Math.floor(Math.random() * 1301) + 1200;
+        timers.push(setTimeout(() => {
+          if (testState !== 'SET') return;
+          testState = 'GO'; bangTimestamp = performance.now(); playStarterGunshot();
+          pad.className = 'w-full h-72 sm:h-80 rounded-3xl border-2 border-track-accent bg-track-accent/20 flex flex-col items-center justify-center text-center p-6 cursor-pointer';
+          title.textContent = '탕!! 출발! (TAP!)'; title.className = 'text-4xl sm:text-5xl font-black tracking-tight text-track-accent mb-2';
+          desc.textContent = '지금 즉시 화면을 터치하세요!';
+          for (let i = 1; i <= 3; i++) $(`light-${i}`).className = 'w-4 h-4 rounded-full bg-track-accent shadow-lg shadow-track-accent';
+        }, delay));
+      }, 1800));
+    }
+    function triggerFalseStart() {
+      clearAllTimers(); testState = 'FALSE_START'; playFalseStartBuzzer();
+      const pad = $('touch-pad'), title = $('pad-status-title'), desc = $('pad-status-desc'), badge = $('pad-tier-badge');
+      pad.className = 'w-full h-72 sm:h-80 rounded-3xl border-2 border-track-danger bg-red-950/50 flex flex-col items-center justify-center text-center p-6 cursor-pointer transition-all';
+      title.textContent = '🚨 부정출발!'; title.className = 'text-3xl sm:text-4xl font-black tracking-tight text-track-danger mb-2';
+      desc.textContent = '총성이 울리기 전에 출발했습니다. 다시 시도하려면 터치하세요.';
+      badge.textContent = 'FALSE START (실격)'; badge.className = 'mt-4 px-4 py-1.5 rounded-full text-xs font-extrabold bg-track-danger text-white';
+      for (let i = 1; i <= 3; i++) $(`light-${i}`).className = 'w-4 h-4 rounded-full bg-track-danger';
+    }
+    function getReactionTier(ms) {
+      if (ms < 100) return { label: '비정상 예측 반응 (<100ms)', color: 'bg-purple-500 text-white', textColor: 'text-purple-400' };
+      if (ms < 130) return { label: '🔥 엘리트 레벨 (<130ms)', color: 'bg-track-accent text-track-bg', textColor: 'text-track-accent' };
+      if (ms <= 160) return { label: '⚡ 우수 (130~160ms)', color: 'bg-track-cyan text-track-bg', textColor: 'text-track-cyan' };
+      if (ms <= 200) return { label: '👍 양호 (160~200ms)', color: 'bg-emerald-500 text-track-bg', textColor: 'text-emerald-400' };
+      return { label: '계속 훈련하세요 (>200ms)', color: 'bg-gray-600 text-white', textColor: 'text-gray-300' };
+    }
+    function completeReactionTest(ms) {
+      clearAllTimers(); testState = 'RESULT';
+      const entry = { id: Date.now(), ms, date: localDateString(), time: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) };
+      const updated = [entry, ...reactionHistory].slice(0, 50);
+      if (writeStorage(KEYS.reactions, updated)) reactionHistory = updated;
+      const tier = getReactionTier(ms), pad = $('touch-pad'), badge = $('pad-tier-badge');
+      pad.className = 'w-full h-72 sm:h-80 rounded-3xl border-2 border-track-cyan bg-cyan-950/30 flex flex-col items-center justify-center text-center p-6 cursor-pointer transition-all duration-150';
+      $('pad-status-title').textContent = `${ms} ms`; $('pad-status-title').className = `text-4xl sm:text-5xl font-black tracking-tight ${tier.textColor} mb-2`;
+      $('pad-status-desc').textContent = '터치하면 다음 측정을 시작합니다.';
+      badge.textContent = tier.label; badge.className = `mt-4 px-4 py-1.5 rounded-full text-xs font-extrabold ${tier.color}`;
+      for (let i = 1; i <= 3; i++) $(`light-${i}`).className = 'w-4 h-4 rounded-full bg-track-cyan shadow-lg shadow-track-cyan';
+      renderReactionHistory();
+    }
+    function renderReactionHistory() {
+      const list = $('reaction-history-list');
+      list.replaceChildren();
+      const latest = reactionHistory.slice(0, 5);
+      if (!latest.length) {
+        const empty = document.createElement('li'); empty.className = 'text-xs text-gray-500 text-center py-4'; empty.textContent = '아직 측정된 스타트 기록이 없습니다.'; list.append(empty);
+      } else {
+        latest.forEach((item, index) => {
+          const row = document.createElement('li');
+          row.className = 'flex items-center justify-between rounded-xl bg-gray-900/70 px-3 py-2.5 text-sm';
+          const label = document.createElement('span'); label.className = 'text-xs text-gray-400'; label.textContent = `${index + 1}. ${item.date} ${item.time || ''}`;
+          const result = document.createElement('strong'); result.className = getReactionTier(item.ms).textColor; result.textContent = `${item.ms} ms`;
+          row.append(label, result); list.append(row);
+        });
+      }
+      const lastFive = reactionHistory.slice(0, 5);
+      $('avg-reaction-display').textContent = lastFive.length ? Math.round(lastFive.reduce((sum, item) => sum + item.ms, 0) / lastFive.length) : '--';
+      const today = reactionHistory.filter(item => item.date === localDateString()).map(item => item.ms);
+      $('best-reaction-display').textContent = today.length ? Math.min(...today) : '--';
+    }
+    function resetPadToIdle() {
+      clearAllTimers();
+      if (testState === 'GO' || testState === 'SET' || testState === 'ON_YOUR_MARKS') testState = 'IDLE';
+      if (testState !== 'IDLE') return;
+      $('touch-pad').className = 'w-full h-72 sm:h-80 rounded-3xl border-2 border-track-border bg-track-card flex flex-col items-center justify-center text-center p-6 cursor-pointer transition-all duration-150 active:scale-[0.99] ready-glow';
+      $('pad-status-title').textContent = '터치하여 스타트 준비';
+      $('pad-status-title').className = 'text-3xl sm:text-4xl font-black tracking-tight mb-2';
+      $('pad-status-desc').innerHTML = "화면을 누르면 <span class=\"text-white font-semibold\">'제자리에 → 차렷'</span> 신호 후 무작위 타이밍에 총성이 울립니다.";
+      $('pad-tier-badge').classList.add('hidden');
+      for (let i = 1; i <= 3; i++) $(`light-${i}`).className = 'w-4 h-4 rounded-full bg-gray-700';
+    }
+    function clearReactionHistory() {
+      if (!writeStorage(KEYS.reactions, [])) return;
+      reactionHistory = []; renderReactionHistory(); showToast('반응속도 기록을 초기화했습니다.');
+    }
+    function switchTab(tab) {
+      const reaction = tab === 'reaction';
+      if (!reaction) resetPadToIdle();
+      $('section-reaction').classList.toggle('hidden', !reaction);
+      $('section-tracker').classList.toggle('hidden', reaction);
+      $('tab-btn-reaction').className = `py-2.5 px-3 rounded-xl text-sm font-bold transition-all ${reaction ? 'bg-track-accent text-track-bg shadow-md' : 'text-gray-400 hover:text-white'}`;
+      $('tab-btn-tracker').className = `py-2.5 px-3 rounded-xl text-sm font-bold transition-all ${reaction ? 'text-gray-400 hover:text-white' : 'bg-track-accent text-track-bg shadow-md'}`;
+      $('tab-btn-reaction').setAttribute('aria-selected', String(reaction));
+      $('tab-btn-tracker').setAttribute('aria-selected', String(!reaction));
+      if (!reaction) { renderTrainingList(); updateChart(); }
+    }
+    function renderTrainingList() {
+      const list = $('training-log-list');
+      list.replaceChildren();
+      const sorted = [...trainingRecords].sort((a, b) => b.date.localeCompare(a.date));
+      const bestTime = sorted.length ? Math.min(...sorted.map(item => item.time100m)) : null;
+      const bestSquat = sorted.length ? Math.max(...sorted.map(item => item.squatKg)) : null;
+      $('pb-100m-display').textContent = bestTime === null ? '--' : bestTime.toFixed(2);
+      $('pb-squat-display').textContent = bestSquat === null ? '--' : String(bestSquat);
+      if (!sorted.length) {
+        const empty = document.createElement('p'); empty.className = 'text-xs text-gray-500 text-center py-4'; empty.textContent = '저장된 훈련 기록이 없습니다.'; list.append(empty); return;
+      }
+      sorted.forEach(item => {
+        const card = document.createElement('article');
+        card.className = 'rounded-xl border border-gray-800 bg-gray-900/60 p-3';
+        const head = document.createElement('div'); head.className = 'flex items-center justify-between gap-2';
+        const date = document.createElement('strong'); date.className = 'text-xs text-gray-300'; date.textContent = item.date;
+        const metrics = document.createElement('span'); metrics.className = 'text-xs font-bold text-white'; metrics.textContent = `${item.time100m.toFixed(2)}초 · 스쿼트 ${item.squatKg}kg`;
+        head.append(date, metrics); card.append(head);
+        const sub = document.createElement('p'); sub.className = 'mt-1 text-[11px] text-gray-500'; sub.textContent = `컨디션 ${'⭐'.repeat(Math.max(1, Math.min(5, item.condition || 3)))}${item.memo ? ` · ${item.memo}` : ''}`; card.append(sub);
+        list.append(card);
+      });
+    }
+    function addTrainingRecord(event) {
+      event.preventDefault();
+      const date = $('input-date').value;
+      const time100m = Number($('input-100m').value);
+      const squatKg = Number($('input-squat').value);
+      const condition = Number($('input-condition').value);
+      if (!date || !Number.isFinite(time100m) || time100m < 9 || time100m > 25 || !Number.isInteger(squatKg) || squatKg < 20 || squatKg > 300) {
+        showToast('입력한 날짜와 기록을 확인해 주세요.'); return;
+      }
+      const record = { id: Date.now(), date, time100m, squatKg, condition, memo: $('input-memo').value.trim() };
+      const updated = [...trainingRecords, record];
+      if (!writeStorage(KEYS.training, updated)) return;
+      trainingRecords = updated;
+      $('training-form').reset(); $('input-date').value = localDateString(); $('input-condition').value = '4';
+      renderTrainingList(); updateChart(); showToast('훈련 기록을 저장했습니다.');
+    }
+    function restoreSampleRecords() {
+      const records = DEFAULT_TRAINING_RECORDS.map(item => ({ ...item }));
+      if (!writeStorage(KEYS.training, records)) return;
+      trainingRecords = records; renderTrainingList(); updateChart(); showToast('기본 훈련 데이터를 복원했습니다.');
+    }
+    function initChart() {
+      if (typeof Chart === 'undefined') { showToast('차트 라이브러리를 불러오지 못했습니다.'); return; }
+      const context = $('performanceChart').getContext('2d');
+      chartInstance = new Chart(context, {
+        type: 'line',
+        data: { labels: [], datasets: [
+          { label: '100m 기록 (초)', data: [], yAxisID: 'time', borderColor: '#CCFF00', backgroundColor: 'rgba(204,255,0,.12)', tension: 0.3, pointRadius: 4 },
+          { label: '스쿼트 (kg)', data: [], yAxisID: 'weight', borderColor: '#00E5FF', backgroundColor: 'rgba(0,229,255,.12)', tension: 0.3, pointRadius: 4 }
+        ] },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#D1D5DB', boxWidth: 12, font: { size: 10 } } } },
+          scales: {
+            x: { ticks: { color: '#9CA3AF', maxRotation: 0, autoSkip: true }, grid: { color: 'rgba(55,65,81,.3)' } },
+            time: { type: 'linear', position: 'left', reverse: true, title: { display: true, text: '초', color: '#CCFF00' }, ticks: { color: '#CCFF00' }, grid: { color: 'rgba(55,65,81,.3)' } },
+            weight: { type: 'linear', position: 'right', title: { display: true, text: 'kg', color: '#00E5FF' }, ticks: { color: '#00E5FF' }, grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+      updateChart();
+    }
+    function updateChart() {
+      if (!chartInstance) return;
+      const sorted = [...trainingRecords].sort((a, b) => a.date.localeCompare(b.date));
+      chartInstance.data.labels = sorted.map(item => item.date.slice(5));
+      chartInstance.data.datasets[0].data = sorted.map(item => item.time100m);
+      chartInstance.data.datasets[1].data = sorted.map(item => item.squatKg);
+      chartInstance.update();
+    }
+    function initialize() {
+      $('input-date').value = localDateString();
+      loadStoredData();
+      renderReactionHistory();
+      renderTrainingList();
+      initChart();
+      $('touch-pad').addEventListener('pointerdown', handlePadInteraction);
+      $('touch-pad').addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handlePadInteraction(event); }
+      });
+      $('tab-btn-reaction').addEventListener('click', () => switchTab('reaction'));
+      $('tab-btn-tracker').addEventListener('click', () => switchTab('tracker'));
+      $('clear-reactions').addEventListener('click', clearReactionHistory);
+      $('restore-samples').addEventListener('click', restoreSampleRecords);
+      $('training-form').addEventListener('submit', addTrainingRecord);
+    }
+    window.addEventListener('DOMContentLoaded', initialize);
+  </script>
+</body>
+</html>
